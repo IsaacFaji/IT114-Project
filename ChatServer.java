@@ -1,16 +1,21 @@
+import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.ArrayList;
 import java.util.HashMap;
 
 public class ChatServer {
 
     private static final int PORT = 5000;
-    private static final String HISTORY_FILE = "chat_history.txt";
+    private static final String GLOBAL_HISTORY_FILE = "global_history.txt";
+    private static final String DM_HISTORY_FILE = "dm_history.txt";
+    private static final int MAX_GLOBAL_MESSAGES = 50;
 
-    // Stores active users (username -> client handler)
+    // Stores active users in a map
     private HashMap<String, ClientHandler> users = new HashMap<>();
 
     public static void main(String[] args) {
@@ -18,7 +23,6 @@ public class ChatServer {
         server.startServer();
     }
 
-    // Starts server and listens for clients
     public void startServer() {
         System.out.println("Server starting...");
 
@@ -26,10 +30,10 @@ public class ChatServer {
             System.out.println("Server is listening on port " + PORT);
 
             while (true) {
-                Socket socket = serverSocket.accept(); // waits for client
+                Socket socket = serverSocket.accept();
                 System.out.println("New client connected.");
 
-                // Creates a new thread for each client 
+                // Creates a new thread for each client
                 ClientHandler handler = new ClientHandler(socket, this);
                 Thread thread = new Thread(handler);
                 thread.start();
@@ -47,7 +51,7 @@ public class ChatServer {
         }
 
         users.put(username, handler);
-        broadcastUserList(); // updates all clients
+        broadcastUserList();
         return true;
     }
 
@@ -60,9 +64,9 @@ public class ChatServer {
         }
     }
 
-    // Sends message to all clients
+    // Sends global message to all clients
     public synchronized void broadcast(String message) {
-        saveMessage(message); // save message to file
+        saveGlobalMessage(message);
 
         for (ClientHandler user : users.values()) {
             user.sendMessage(message);
@@ -84,7 +88,7 @@ public class ChatServer {
         receiverHandler.sendMessage(fullMessage);
         senderHandler.sendMessage(fullMessage);
 
-        saveMessage(fullMessage); // save DM to file
+        saveDMMessage(fullMessage);
     }
 
     // Sends updated user list to all clients
@@ -96,13 +100,46 @@ public class ChatServer {
         }
     }
 
-    // Saves messages to a text file
-    private void saveMessage(String message) {
-        try (BufferedWriter writer = new BufferedWriter(new FileWriter(HISTORY_FILE, true))) {
+    // Saves global messages and keeps only the newest 50
+    private void saveGlobalMessage(String message) {
+        ArrayList<String> messages = new ArrayList<>();
+
+        try (BufferedReader reader = new BufferedReader(new FileReader(GLOBAL_HISTORY_FILE))) {
+            String line;
+
+            while ((line = reader.readLine()) != null) {
+                messages.add(line);
+            }
+
+        } catch (IOException e) {
+            // File may not exist yet.
+        }
+
+        messages.add(message);
+
+        while (messages.size() > MAX_GLOBAL_MESSAGES) {
+            messages.remove(0); // removes oldest message
+        }
+
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(GLOBAL_HISTORY_FILE))) {
+            for (String savedMessage : messages) {
+                writer.write(savedMessage);
+                writer.newLine();
+            }
+
+        } catch (IOException e) {
+            System.out.println("Could not save global message: " + e.getMessage());
+        }
+    }
+
+    // Saves private messages to a separate DM history file
+    private void saveDMMessage(String message) {
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(DM_HISTORY_FILE, true))) {
             writer.write(message);
             writer.newLine();
+
         } catch (IOException e) {
-            System.out.println("Could not save message: " + e.getMessage());
+            System.out.println("Could not save DM message: " + e.getMessage());
         }
     }
 }

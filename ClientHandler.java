@@ -21,7 +21,6 @@ public class ClientHandler implements Runnable {
     @Override
     public void run() {
         try {
-            // Set up input/output streams
             input = new BufferedReader(new InputStreamReader(socket.getInputStream()));
             output = new PrintWriter(socket.getOutputStream(), true);
 
@@ -32,17 +31,16 @@ public class ClientHandler implements Runnable {
 
             String message;
 
-            // Main loop to receive messages from this client
             while ((message = input.readLine()) != null) {
 
                 if (message.equalsIgnoreCase("/quit")) {
                     break;
                 } 
-                // Handles private messages
+                
                 else if (message.startsWith("/msg ")) {
                     handlePrivateMessage(message);
                 } 
-                // Handles global messages
+                
                 else {
                     server.broadcast(username + ": " + message);
                 }
@@ -51,7 +49,7 @@ public class ClientHandler implements Runnable {
         } catch (IOException e) {
             System.out.println("Client disconnected unexpectedly.");
         } finally {
-            closeConnection(); // always clean up
+            closeConnection();
         }
     }
 
@@ -73,7 +71,7 @@ public class ClientHandler implements Runnable {
             } 
             else if (server.addUser(username, this)) {
                 output.println("Welcome, " + username + "!");
-                output.println("Use /msg username message for DM.");
+                output.println("Use /msg (username) (message) for DM.");
                 output.println("Use /quit to exit.");
                 break;
             } 
@@ -98,11 +96,11 @@ public class ClientHandler implements Runnable {
         server.sendPrivateMessage(username, receiver, privateMessage);
     }
 
-    // Loads chat history from file when user joins
+        // Loads global chat history and this user's DM history
     private void sendChatHistory() {
-        output.println("----- Chat History -----");
+        output.println("----- Global Chat History -----");
 
-        try (BufferedReader reader = new BufferedReader(new FileReader("chat_history.txt"))) {
+        try (BufferedReader reader = new BufferedReader(new FileReader("global_history.txt"))) {
             String line;
 
             while ((line = reader.readLine()) != null) {
@@ -110,11 +108,26 @@ public class ClientHandler implements Runnable {
             }
 
         } catch (IOException e) {
-            output.println("No chat history yet.");
+            output.println("No global chat history yet.");
         }
 
-        output.println("------------------------");
-    }
+        output.println("----- Your DM History -----");
+
+        try (BufferedReader reader = new BufferedReader(new FileReader("dm_history.txt"))) {
+            String line;
+
+            while ((line = reader.readLine()) != null) {
+                if (line.contains("from " + username + " to ") || line.contains(" to " + username + ":")) {
+                    output.println(line);
+                }
+            }
+
+        } catch (IOException e) {
+            output.println("No DM history yet.");
+        }
+
+        output.println("---------------------------");
+}
 
     // Sends message to this specific client
     public void sendMessage(String message) {
@@ -130,7 +143,7 @@ public class ClientHandler implements Runnable {
                 socket.close();
             }
         } catch (IOException e) {
-            System.out.println("Error closing socket.");
+                System.out.println("Error closing socket.");
         }
     }
 }
